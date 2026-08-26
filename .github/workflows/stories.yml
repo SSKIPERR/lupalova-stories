@@ -1,0 +1,57 @@
+name: Лупалова Stories
+
+on:
+  # основной способ: cron-job.org стучится сюда и будит бота
+  repository_dispatch:
+    types: [check]
+  # кнопка «Run workflow» на вкладке Actions, для проверки руками
+  workflow_dispatch:
+  # подстраховка на случай, если cron-job.org замолчит
+  schedule:
+    - cron: "*/10 * * * *"
+
+# два запуска одновременно разобрали бы одни и те же сообщения дважды
+concurrency:
+  group: lupalova-stories
+  cancel-in-progress: false
+
+jobs:
+  stories:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Дешёвая проверка: есть ли вообще новые сообщения.
+      # Если нет - выходим за несколько секунд и не тратим минуты впустую.
+      - name: Есть ли новые фото
+        id: peek
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+        run: |
+          n=$(curl -s --max-time 30 \
+                "https://api.telegram.org/bot${BOT_TOKEN}/getUpdates?timeout=0&limit=1&allowed_updates=%5B%22message%22%5D" \
+              | python3 -c "import sys,json; print(len(json.load(sys.stdin).get('result',[])))")
+          echo "Новых сообщений: $n"
+          echo "count=$n" >> "$GITHUB_OUTPUT"
+
+      - name: Python
+        if: steps.peek.outputs.count != '0'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Зависимости
+        if: steps.peek.outputs.count != '0'
+        run: pip install -r requirements.txt
+
+      - name: Собрать и отправить сторис
+        if: steps.peek.outputs.count != '0'
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          ALLOWED_USER_ID: ${{ secrets.ALLOWED_USER_ID }}
+          FONT_DIR: "."
+        run: python worker.py
+
