@@ -277,7 +277,20 @@ def collect(updates: list[dict]) -> list[dict]:
         uid = (msg.get("from") or {}).get("id")
         chat_id = msg["chat"]["id"]
 
-        if ALLOWED_IDS and uid not in ALLOWED_IDS:
+        if not ALLOWED_IDS:
+            # Секрет ALLOWED_USER_ID ещё не заполнен. Ничего не рендерим,
+            # только подсказываем, какой id вписать - иначе бот отвечал бы всем.
+            log.warning("Режим настройки: ALLOWED_USER_ID пуст, пришло от id=%s", uid)
+            send_message(
+                chat_id,
+                "Бот запущен, но ещё не настроен.\n\n"
+                f"Ваш telegram id: {uid}\n\n"
+                "Добавьте его в секрет ALLOWED_USER_ID в настройках репозитория "
+                "(Settings - Secrets and variables - Actions), и бот заработает.",
+            )
+            continue
+
+        if uid not in ALLOWED_IDS:
             log.warning("Отказ: id=%s", uid)
             send_message(chat_id, DENY_TEXT)
             continue
